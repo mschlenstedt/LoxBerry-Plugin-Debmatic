@@ -1,19 +1,26 @@
 #!/bin/bash
 
 echo "Purge Debmatic"
-apt-get -y purge debmatiapt-get purge debmatic pivccu-modules-dkms hb-rf-eth
+export DEBIAN_FRONTEND=noninteractive
+# Only packages dpkg knows: a single unknown name would make apt-get refuse all of them
+PACKAGES=$(dpkg-query -W -f='${db:Status-Status} ${Package}\n' debmatic cuxd xml-api pivccu-modules-raspberrypi pivccu-devicetree-armbian pivccu-modules-dkms hb-rf-eth 2>/dev/null | grep -v "^not-installed" | cut -d' ' -f2)
+if [ -n "$PACKAGES" ]; then
+	apt-get -y purge $PACKAGES
+fi
 
 echo "Remove Debmatic Repository"
-rm /usr/share/keyrings/debmatic.gpg
-rm /etc/apt/sources.list.d/debmatic.list
+rm -f /usr/share/keyrings/debmatic.gpg
+rm -f /etc/apt/sources.list.d/debmatic.list
 apt-get -y update
 
 echo "Remove CCU-Jack"
 systemctl stop ccu-jack.service
 systemctl disable ccu-jack.service
+rm -f /usr/lib/systemd/system/ccu-jack.service
 systemctl daemon-reload
-rm -r /usr/local/addons/ccu-jack/
-rm -f /etc/config/addons/www/ccu-jack/
-rm /etc/config/addons/ccu-jack.cfg
+rm -rf /usr/local/addons/ccu-jack/
+rm -rf /etc/config/addons/www/ccu-jack/
+rm -f /etc/config/addons/ccu-jack.cfg /etc/config/addons/ccu-jack.bkp
+rm -f /var/log/ccu-jack.log
 
 exit 0
