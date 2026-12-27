@@ -56,8 +56,15 @@ else
 	exit 2
 fi
 
+# DietPi uses the models 0-9 for the Raspberry Pi. Sometimes it does not recognize a
+# Raspberry and reports another model, so also ask the device tree (like the LoxBerry Core).
+is_raspberry() {
+	[ "$G_HW_MODEL" -lt 10 ] && return 0
+	grep -aqi "raspberry pi" /proc/device-tree/model 2>/dev/null
+}
+
 # We are on a Raspberry
-if [ $G_HW_MODEL -lt 10 ]; then
+if is_raspberry; then
 
 	echo "<INFO> We are on a Raspberry. Add special options and packages for Raspberry..."
 
@@ -72,7 +79,15 @@ if [ $G_HW_MODEL -lt 10 ]; then
 		exit 2
 	fi
 
-	if [ $UPDATE -eq 0 ]; then
+	# Earlier versions may have installed the package for Armbian boards here
+	WRONGPACKAGE=0
+	if dpkg-query -W -f='${Status}' pivccu-devicetree-armbian 2>/dev/null | grep -q "install ok installed"; then
+		echo "<INFO> Removing pivccu-devicetree-armbian, it is not for the Raspberry..."
+		apt-get -y purge pivccu-devicetree-armbian
+		WRONGPACKAGE=1
+	fi
+
+	if [ $UPDATE -eq 0 ] || [ $WRONGPACKAGE -eq 1 ]; then
 		echo "<INFO> Installing PIVCCU Modules..."
 		apt-get --no-install-recommends -y --allow-unauthenticated --fix-broken --reinstall --allow-downgrades --allow-remove-essential --allow-change-held-packages install pivccu-modules-raspberrypi
 	else
