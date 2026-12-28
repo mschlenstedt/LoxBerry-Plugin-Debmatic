@@ -184,7 +184,7 @@ if [ -e /etc/config/addons/ccu-jack.cfg ]; then # Upgrade!
 	cp /etc/config/addons/ccu-jack.cfg /etc/config/addons/ccu-jack.bkp
 fi
 
-# Extracting sources - ADD GIT DOWNLOAD HERE AS SOON AS IT IS AVAILABLE
+# Extracting service file, default config and the bundled version (used if the download below fails)
 systemctl stop ccu-jack
 tar -C / -x -v -z -f $PDATA/ccu-jack-debmatic-rp2+3.tar.gz
 
@@ -264,23 +264,48 @@ else
 fi
 
 # Check arch and install
+JACKSYSTEM=""
 . /boot/dietpi/.hw_model
 if [ $G_HW_ARCH -eq 1 ]; then # Pi0 und Pi1 or armv6l
 	echo "<INFO> Installing CCU-Jack binary for armv6l."
 	cp $PDATA/ccu-jack.rp1 /usr/local/addons/ccu-jack/ccu-jack
+	JACKSYSTEM="rm-rp0+1"
 elif [ $G_HW_ARCH -eq 2 ]; then # Pi2+3 or armv7l
 	echo "<INFO> Installing CCU-Jack binary for armv7l."
 	cp $PDATA/ccu-jack.rp2 /usr/local/addons/ccu-jack/ccu-jack
+	JACKSYSTEM="ccu3-rm-rp2+3"
 elif [ $G_HW_ARCH -eq 3 ]; then # Pi4+5 or arm64
 	echo "<INFO> Installing CCU-Jack binary for arm64."
 	cp $PDATA/ccu-jack.rp4 /usr/local/addons/ccu-jack/ccu-jack
+	JACKSYSTEM="rm-rp4"
 elif [ $G_HW_ARCH -eq 10 ]; then # x64
 	echo "<INFO> Installing CCU-Jack binary for x64."
 	cp $PDATA/ccu-jack.x64 /usr/local/addons/ccu-jack/ccu-jack
+	JACKSYSTEM="vccu-x86_64"
 else
 	echo "<ERROR> Your Architecture seems not to be supported by CCU-Jack. CCU Jack will not work."
 fi
 chmod +x /usr/local/addons/ccu-jack/ccu-jack
+
+# Update to the latest release from GitHub. Without internet the bundled version stays in place.
+if [ -n "$JACKSYSTEM" ]; then
+	echo "<INFO> Downloading the latest CCU-Jack release..."
+	JACKURL="https://github.com/mdzio/ccu-jack/releases"
+	JACKTMP=$(mktemp -d)
+	# .../releases/latest redirects to .../releases/tag/vX.Y.Z (no pre-releases)
+	JACKVERSION=$(curl -sfIL --connect-timeout 20 --max-time 60 -o /dev/null -w '%{url_effective}' $JACKURL/latest | sed -n 's#^.*/tag/v\([0-9][0-9.]*\)$#\1#p')
+	if [ -n "$JACKVERSION" ] \
+		&& curl -sfL --connect-timeout 20 --max-time 600 -o "$JACKTMP/ccu-jack.tar.gz" "$JACKURL/download/v$JACKVERSION/ccu-jack-$JACKSYSTEM-$JACKVERSION.tar.gz" \
+		&& tar -C "$JACKTMP" --no-same-owner -xzf "$JACKTMP/ccu-jack.tar.gz" \
+		&& [ -s "$JACKTMP/addon/ccu-jack" ] \
+		&& cp -rf "$JACKTMP/addon/." /usr/local/addons/ccu-jack/; then
+		chmod +x /usr/local/addons/ccu-jack/ccu-jack
+		echo "<OK> CCU-Jack $JACKVERSION installed."
+	else
+		echo "<WARNING> Could not download CCU-Jack from GitHub. Using the bundled version $(cat /usr/local/addons/ccu-jack/VERSION)."
+	fi
+	rm -rf "$JACKTMP"
+fi
 
 systemctl daemon-reload
 systemctl enable ccu-jack.service
